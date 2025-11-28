@@ -59,6 +59,22 @@ BASIC_MODEL:
 #   # When interrupt is triggered, user will be prompted to approve/reject
 #   # Approved keywords: "approved", "approve", "yes", "proceed", "continue", "ok", "okay", "accepted", "accept"
 
+MCP_SERVER:
+  servers:
+    parquet-tools:
+      transport: stdio
+      command: uv
+      args:
+        - run
+        - parquet_mcp_server.py
+      enabled_tools:
+        - query_parquet_files
+        - get_schema
+        - list_tables_in_directory
+      add_to_agents:
+        - coder
+        - researcher
+
 # Search engine configuration (Only supports Tavily currently)
 # SEARCH_ENGINE:
 #   engine: tavily

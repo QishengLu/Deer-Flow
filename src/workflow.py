@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: MIT
 
 import logging
+import json
 
 from src.config.configuration import get_recursion_limit
+from src.config import load_yaml_config
 from src.graph import build_graph
 from src.graph.utils import build_clarified_topic_from_history
 
@@ -77,31 +79,28 @@ async def run_agent_workflow_async(
         if max_clarification_rounds is not None:
             initial_state["max_clarification_rounds"] = max_clarification_rounds
 
+    # Load MCP settings from conf.yaml
+    yaml_config = load_yaml_config("conf.yaml")
+    mcp_settings = yaml_config.get("MCP_SERVER", {})
+
     config = {
         "configurable": {
             "thread_id": "default",
             "max_plan_iterations": max_plan_iterations,
             "max_step_num": max_step_num,
-            "mcp_settings": {
-                "servers": {
-                    "mcp-github-trending": {
-                        "transport": "stdio",
-                        "command": "uvx",
-                        "args": ["mcp-github-trending"],
-                        "enabled_tools": ["get_github_trending_repositories"],
-                        "add_to_agents": ["researcher"],
-                    }
-                }
-            },
+            "mcp_settings": mcp_settings,
         },
         "recursion_limit": get_recursion_limit(default=100),
     }
     last_message_cnt = 0
     final_state = None
+    logger.info("Starting graph execution...")
     async for s in graph.astream(
         input=initial_state, config=config, stream_mode="values"
     ):
+        logger.info(f"Graph yielded state with keys: {list(s.keys())}")
         try:
+            # Capture final state
             final_state = s
             if isinstance(s, dict) and "messages" in s:
                 if len(s["messages"]) <= last_message_cnt:
@@ -115,8 +114,30 @@ async def run_agent_workflow_async(
             else:
                 print(f"Output: {s}")
         except Exception as e:
-            logger.error(f"Error processing stream output: {e}")
-            print(f"Error processing output: {str(e)}")
+            logger.error(f"Error processing state: {e}")
+
+    if final_state is None:
+        logger.warning("Graph execution finished but final_state is None!")
+    else:
+        logger.info("Graph execution finished successfully.")
+        
+        # Save trajectory to output.json
+        try:
+            output_data = []
+            if "messages" in final_state:
+                for m in final_state["messages"]:
+                    msg_dict = {"role": m.type, "content": m.content}
+                    if hasattr(m, "tool_calls") and m.tool_calls:
+                         msg_dict["tool_calls"] = m.tool_calls
+                    output_data.append(msg_dict)
+            
+            with open("output.json", "w") as f:
+                json.dump(output_data, f, indent=2, ensure_ascii=False)
+            logger.info("Trajectory saved to output.json")
+        except Exception as e:
+            logger.error(f"Failed to save output.json: {e}")
+
+    return final_state
 
     # Check if clarification is needed using centralized logic
     if final_state and isinstance(final_state, dict):
