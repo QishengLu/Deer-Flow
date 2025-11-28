@@ -35,3 +35,5 @@ question_3/
 
 # Local run scripts
 deer_flow_rca.py
+output.json
+test_fix.py
