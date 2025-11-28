@@ -32,3 +32,6 @@ coverage/
 ppt_content_*.md
 
 question_3/
+
+# Local run scripts
+deer_flow_rca.py
